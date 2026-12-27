@@ -1,7 +1,6 @@
 import csv
 from datetime import datetime, timedelta, timezone
 import os
-import textwrap
 
 print("CSV2ICS")
 print("Licence: GPL-3.0")
@@ -80,12 +79,27 @@ print("Creating ics files...")
 if not os.path.isdir(destDir):
     os.mkdir(destDir)
 
-def wrapText(text):
-    return "\n ".join(textwrap.wrap(text, width=60))
+def wrapText(field, text):
+    text = (text.replace("\\", "\\\\").replace("\n", "\\n")
+                .replace(",", "\\,").replace(";", "\\;"))
+    # RFC 5545 counts UTF-8 bytes, including the space on continuation lines.
+    line = field + ":"
+    size = len(line)
+    lines = []
+    for char in text:
+        width = len(char.encode("utf-8"))
+        if size + width > 75:
+            lines.append(line)
+            line = " "
+            size = 1
+        line += char
+        size += width
+    lines.append(line)
+    return "\n".join(lines)
 
 # create ics files
 for key, events in c.items():
-    f = open(f"{destDir}/{key}.ics", "w", encoding="utf-8")
+    f = open(f"{destDir}/{key}.ics", "w", encoding="utf-8", newline="\r\n")
     # file header
     f.write("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//MSASSEN//CSV2ICS//EXPORT\nCALSCALE:GREGORIAN\n")
     eCounter = 0
@@ -108,17 +122,17 @@ for key, events in c.items():
             f.write("DTSTART:" + start.strftime("%Y%m%dT%H%M%S") + "\n")
             f.write("DTEND:" + end.strftime("%Y%m%dT%H%M%S") + "\n")
 
-        f.write("SUMMARY:" + wrapText(prefix + e[cols["sub"]]) + "\n")
-        f.write("LOCATION:" + e[cols["loc"]] + "\n")
+        f.write(wrapText("SUMMARY", prefix + e[cols["sub"]]) + "\n")
+        f.write(wrapText("LOCATION", e[cols["loc"]]) + "\n")
         f.write("STATUS:CONFIRMED" + "\n")
-        f.write("DESCRIPTION:" + wrapText(e[cols["dsc"]]) + "\n")
+        f.write(wrapText("DESCRIPTION", e[cols["dsc"]]) + "\n")
         
         # event footer
         f.write("END:VEVENT\n")
         eCounter += 1
 
     # file footer
-    f.write("END:VCALENDAR")
+    f.write("END:VCALENDAR\n")
     f.close()
 
     # end of file
